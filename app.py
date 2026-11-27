@@ -26,6 +26,7 @@ SESSION = secrets.token_urlsafe(24)
 DB = ROOT / 'data' / 'rotina.db'
 DB.parent.mkdir(exist_ok=True)
 LOCK = threading.Lock()
+GOOGLE_LOCK = threading.Lock()
 AREAS = ['Faculdade', 'Estudos', 'Exercícios', 'Lembretes e atividades', 'Rotina']
 
 
@@ -52,6 +53,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY, created TEXT, status TEXT, message TEXT);
         CREATE TABLE IF NOT EXISTS sent(task_id INTEGER, day TEXT, PRIMARY KEY(task_id,day));
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE IF NOT EXISTS google_events(external_key TEXT PRIMARY KEY, task_id INTEGER UNIQUE);
         ''')
         if not conn.execute("SELECT 1 FROM settings WHERE key='seeded'").fetchone():
             today = date.today().isoformat()
@@ -88,11 +90,51 @@ def occurs(task, day):
 def state():
     today = date.today().isoformat()
     with connection() as conn:
-        tasks = [dict(row) for row in conn.execute('SELECT * FROM tasks ORDER BY start,id')]
+        tasks = [dict(row) for row in conn.execute('SELECT tasks.*, EXISTS(SELECT 1 FROM google_events g WHERE g.task_id=tasks.id) AS google FROM tasks ORDER BY start,id')]
         checks = [dict(row) for row in conn.execute('SELECT * FROM checks')]
         logs = [dict(row) for row in conn.execute('SELECT * FROM logs ORDER BY id DESC LIMIT 30')]
         lunch = conn.execute("SELECT value FROM settings WHERE key='lunch'").fetchone()[0]
-    return dict(today=today, tasks=tasks, checks=checks, logs=logs, lunch=lunch, demo=DEMO)
+    import google_calendar
+    return dict(today=today, tasks=tasks, checks=checks, logs=logs, lunch=lunch, demo=DEMO,
+                google_connected=google_calendar.token_path().exists())
+
+
+def sync_google():
+    """Atualiza somente cópias Google; preserva tarefas manuais e conclusões.
+
+    A transação só começa depois de baixar e validar todas as páginas da API.
+    Uma falha mantém a última cópia local disponível, sem apagar a agenda.
+    """
+    import google_calendar
+    with GOOGLE_LOCK:
+        try:
+            events, begin, finish = google_calendar.fetch_events()
+            calendar = os.getenv('GOOGLE_CALENDAR_ID', 'primary')
+            keys = set()
+            with connection() as conn:
+                for event in events:
+                    key = calendar + ':' + event['key']
+                    keys.add(key)
+                    row = conn.execute('SELECT task_id FROM google_events WHERE external_key=?',(key,)).fetchone()
+                    values = (event['title'],'Lembretes e atividades',event['start'],event['end'],event['day'],'once',event['notes'],event['url'])
+                    if row:
+                        conn.execute('UPDATE tasks SET title=?,area=?,start=?,end=?,day=?,recurrence=?,notes=?,url=? WHERE id=?',values+(row[0],))
+                    else:
+                        cursor = conn.execute('INSERT INTO tasks(title,area,start,end,day,recurrence,notes,url) VALUES(?,?,?,?,?,?,?,?)', values)
+                        conn.execute('INSERT INTO google_events VALUES(?,?)',(key,cursor.lastrowid))
+                # Remove cancelados/retirados apenas dentro da janela e agenda consultadas.
+                old = conn.execute('SELECT g.external_key,g.task_id FROM google_events g JOIN tasks t ON t.id=g.task_id WHERE t.day>=? AND t.day<?',(begin,finish)).fetchall()
+                for key, task_id in old:
+                    if key.startswith(calendar+':') and key not in keys:
+                        for table,column in [('checks','task_id'),('sent','task_id'),('google_events','task_id'),('tasks','id')]:
+                            conn.execute(f'DELETE FROM {table} WHERE {column}=?',(task_id,))
+                conn.execute("INSERT OR REPLACE INTO settings VALUES('google_last_sync',?)",(datetime.now().isoformat(timespec='seconds'),))
+            log('GOOGLE OK',f'{len(events)} segmento(s) de compromissos sincronizado(s) da agenda real.')
+            return {'ok':True,'count':len(events)}
+        except Exception as exc:
+            # Exceções de SDK/HTTP podem conter tokens, URLs e eventos: não expor texto bruto.
+            log('GOOGLE ERRO',f'Falha na sincronização ({type(exc).__name__}). Dados anteriores preservados.')
+            return {'ok':False,'error':'Não foi possível sincronizar. Confira a autorização e GOOGLE_CALENDAR.md.'}
 
 
 def request_json(url, payload=None):
@@ -152,6 +194,9 @@ def automate(force=False):
 def scheduler():
     """Polling autônomo enquanto app.py estiver em execução, sem bloquear a interface."""
     while True:
+        import google_calendar
+        if google_calendar.token_path().exists():
+            sync_google()
         automate()
         time.sleep(60)
 
@@ -227,6 +272,9 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         conn.execute('DELETE FROM checks WHERE task_id=? AND day=?',(task_id,date.today().isoformat()))
             elif self.path == '/api/task':
+                with connection() as conn:
+                    if data.get('id') and conn.execute('SELECT 1 FROM google_events WHERE task_id=?',(int(data['id']),)).fetchone():
+                        raise ValueError('Edite este compromisso no Google Calendar e sincronize.')
                 title = str(data.get('title','')).strip()
                 area = data.get('area')
                 recurrence = data.get('recurrence')
@@ -250,6 +298,8 @@ class Handler(BaseHTTPRequestHandler):
                         conn.execute('INSERT INTO tasks(title,area,start,end,day,recurrence,notes,url) VALUES(?,?,?,?,?,?,?,?)',values)
             elif self.path == '/api/delete':
                 with connection() as conn:
+                    if conn.execute('SELECT 1 FROM google_events WHERE task_id=?',(int(data['id']),)).fetchone():
+                        raise ValueError('Exclua este compromisso no Google Calendar e sincronize.')
                     for table, key in [('checks','task_id'),('sent','task_id'),('tasks','id')]:
                         conn.execute(f'DELETE FROM {table} WHERE {key}=?',(int(data['id']),))
             elif self.path == '/api/lunch':
@@ -264,6 +314,8 @@ class Handler(BaseHTTPRequestHandler):
                     conn.execute("UPDATE settings SET value=? WHERE key='lunch'",(hour,))
             elif self.path == '/api/run':
                 return self.reply(automate(force=True))
+            elif self.path == '/api/google-sync':
+                return self.reply(sync_google())
             else:
                 return self.reply({'error':'Not found'},404)
             self.reply({'ok':True})
@@ -273,6 +325,16 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     initialize()
+    if '--google-connect' in __import__('sys').argv:
+        import google_calendar
+        try:
+            google_calendar.credentials(interactive=True)
+            print('Google autorizado. Inicie o RotinaFlow normalmente para sincronizar.')
+        except Exception as exc:
+            # Mensagens próprias de configuração são seguras, erros do SDK ficam genéricos.
+            print(str(exc) if isinstance(exc,RuntimeError) else 'Autorização falhou. Confira GOOGLE_CALENDAR.md e tente novamente.')
+            raise SystemExit(1)
+        return
     ports = [8765,8766,8767] if DEMO else [8765]
     servers = []
     try:

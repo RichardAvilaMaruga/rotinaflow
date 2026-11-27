@@ -1,5 +1,10 @@
 # Roteiro de apresentação — até 5 minutos
 
+## Google Calendar: demonstração adicional
+
+Depois de configurar e autorizar conforme GOOGLE_CALENDAR.md, crie um evento no Google Calendar, sincronize pelo painel e mostre o cadastro local. Explique OAuth somente de leitura, consulta HTTPS, conversão JSON e atualização sem duplicatas. Antes da autorização real, apresente como implementação pendente de configuração. O destino de notificações continua simulado.
+
+
 ## Antes de apresentar
 
 - Inicie o programa e confira as três portas disponíveis.

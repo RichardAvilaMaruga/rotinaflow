@@ -2,3 +2,7 @@
 data/
 __pycache__/
 *.pyc
+credentials.json
+*client_secret*.json
+google_token*
+.venv/

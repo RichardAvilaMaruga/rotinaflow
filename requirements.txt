@@ -1,1 +1,5 @@
-# Python 3.10 ou superior. Usa apenas biblioteca padrão; sem pacotes externos.
+# Dependências da integração Google. O modo demonstrativo não precisa delas.
+google-auth>=2.0,<3
+google-auth-oauthlib>=1.2,<2
+requests>=2.31,<3
+tzdata>=2024.1

@@ -1,5 +1,13 @@
 # RotinaFlow
 
+ RotinaFlow
+
+## Atualização: Google Calendar
+
+A versão atual inclui um adaptador real, somente de leitura, para Google Calendar. Com OAuth autorizado, sincroniza hoje e os próximos sete dias automaticamente a cada 60 segundos, preservando conclusões e evitando duplicatas. Veja **[GOOGLE_CALENDAR.md](GOOGLE_CALENDAR.md)** para configurar API, cliente desktop e autorização. O botão **Progresso → Sincronizar Google Calendar** permite disparo imediato.
+
+**Estado da conexão:** código implementado e testado offline. A conta do usuário ainda precisa configurar o Google Cloud e autorizar o acesso para validar a sincronização real. Notificações continuam simuladas no modo demo. A descrição dos mocks abaixo continua aplicável ao modo sem autorização Google. A integração Google exige instalar requirements.txt.
+
 Assistente pessoal local para reunir faculdade, cursos, exercícios e compromissos em uma rotina com checklist. Projeto demonstrativo de Automação e Programabilidade em Redes.
 
 ## 1. Problema resolvido
@@ -48,7 +56,7 @@ Biblioteca padrão: `http.server`, `urllib`, `sqlite3`, `threading`, `datetime`,
 4. Acesse **http://127.0.0.1:8765**. O navegador deve abrir automaticamente.
 5. Mantenha o terminal aberto. Use Ctrl+C para encerrar.
 
-Nenhum `pip install` é necessário. As portas 8765, 8766 e 8767 precisam estar disponíveis. O programa só escuta em `127.0.0.1`, para uso no próprio computador; não foi projetado para publicação na internet.
+O modo demo dispensa instalação. Para Google Calendar, instale requirements.txt. As portas 8765, 8766 e 8767 precisam estar disponíveis. O programa só escuta em `127.0.0.1`, para uso no próprio computador; não foi projetado para publicação na internet.
 
 O banco será criado em `data/rotina.db`. Fechar o navegador não encerra o programa. Fechar o programa interrompe os lembretes. Os exemplos são criados uma única vez. Para começar do zero, encerre o aplicativo e renomeie a pasta `data` para preservá-la como backup.
 
@@ -68,7 +76,7 @@ Copie `.env.example` para `.env`. Não publique `.env` nem `data/` no GitHub. Va
 {"text":"12:40 · Estudar Python","event_id":1,"day":"2026-11-27"}
 ```
 
-Resposta esperada: `{"ok":true}`. IDs da agenda devem corresponder aos IDs locais para acompanhar conclusões. APIs de Telegram/Google não implementam necessariamente esse contrato: precisam de adaptadores, ainda não incluídos.
+Resposta esperada: `{"ok":true}`. IDs da agenda devem corresponder aos IDs locais para acompanhar conclusões. APIs de Telegram/Google não implementam necessariamente esse contrato: precisam de adaptadores. O adaptador Google foi adicionado, consulte GOOGLE_CALENDAR.md.
 
 ### Recursos da interface
 
@@ -95,7 +103,7 @@ Inclua no repositório capturas reais de Meu dia e da central de automação, fe
 
 ## 6. Melhorias futuras
 
-1. Adaptadores para agenda real e Telegram, com credenciais separadas por serviço.
+1. Notificações reais pelo Telegram, com credenciais separadas por serviço.
 2. Seleção de dias da semana, reagendamento e tratamento de conflitos.
 3. Fila persistente de notificações, exportação e backup dos dados.
 

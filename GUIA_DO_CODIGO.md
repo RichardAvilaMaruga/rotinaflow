@@ -1,5 +1,15 @@
 # Guia para entender e explicar o código
 
+## Integração Google adicionada
+
+`google_calendar.py` obtém autorização OAuth com permissão calendar.events.readonly. A função `credentials` reutiliza e renova o token local sem incluí-lo no código. O comando `app.py --google-connect` abre o consentimento somente por ação explícita do usuário.
+
+`fetch_events` usa sessão HTTPS autenticada, timeout, paginação e janela de oito dias (hoje e mais sete). `normalize` converte o JSON, respeita fuso horário e fim exclusivo de eventos de dia inteiro e divide eventos de vários dias em segmentos com chave estável.
+
+Em `app.py`, `sync_google` baixa todos os dados antes da transação SQLite. A tabela google_events mapeia cada chave externa ao ID local. Isso permite atualizar sem duplicar e manter os checkboxes. Cancelados e removidos somem apenas da janela consultada. Falhas preservam a cópia anterior. O agendador chama a sincronização antes do fluxo de lembretes. A interface impede editar a cópia importada, orientando fazer a alteração na origem.
+
+`test_google.py` verifica transformação, conversão de fuso, não duplicação, preservação de conclusões e falhas. São testes offline, não prova de autorização real. Veja GOOGLE_CALENDAR.md para configurar e demonstrar o acesso real.
+
 Leia este guia com os arquivos abertos. Os comentários no código explicam cada responsabilidade principal; este documento explica o caminho entre elas.
 
 ## app.py: configuração
