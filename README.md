@@ -101,8 +101,4 @@ Inclua no repositório capturas reais de Meu dia e da central de automação, fe
 
 ## Autoria e uso de IA
 
-Projeto desenvolvido com auxílio de IA. O aluno deve estudar as decisões, executar os testes e conseguir alterar o programa. Veja `GUIA_DO_CODIGO.md` e `APRESENTACAO.md`.
-
-## Publicar no GitHub
-
-Crie um repositório público e envie os arquivos desta pasta, incluindo a pasta `static`, o README, os guias, testes e `.env.example`. Exclua `.env`, `data` e `__pycache__`. Não há publicação automática configurada nem repositório remoto criado por este projeto.
+Projeto desenvolvido com auxílio de IA. Onde tive que estudar as decisões, executar os testes e conseguir alterar o programa.
