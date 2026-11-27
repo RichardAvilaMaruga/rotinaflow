@@ -1,0 +1,1 @@
+# Python 3.10 ou superior. Usa apenas biblioteca padrão; sem pacotes externos.
